@@ -388,6 +388,7 @@ pub fn stage_android_native_views(
         let release = local::release(&root, plan, Target::Android)?
             .ok_or("missing release record for local Android providers")?;
         let inventory = libraries.resources.link(dir, &release)?;
+        libraries.write_assets(dir)?;
         let marker = release_class(&release, inventory.as_deref());
         write(
             dir,
@@ -431,7 +432,7 @@ pub(crate) fn check_release_class(
 }
 
 mod gradle;
-mod libraries;
+pub(crate) mod libraries;
 pub(crate) mod protocol;
 pub(crate) mod resources;
 

@@ -246,7 +246,7 @@ fn seeded_resource_archives_reject_unsafe_paths_and_conflicting_namespaces() {
         ),
         (
             "res/values/one.xml",
-            "<application><provider/></application>",
+            r#"<uses-feature xmlns:android="http://schemas.android.com/apk/res/android" android:name="android.hardware.nfc"/>"#,
             "unsupported Android contribution",
         ),
     ] {
@@ -459,4 +459,34 @@ component App:
         expected
     )
     .is_err());
+}
+
+#[test]
+fn seeded_library_assets_and_rules_are_staged_and_components_left_out() {
+    let (tmp, plan) = resource_app();
+    let root = tmp.path().join("app");
+    let out = tmp.path().join("stage");
+    let parts = r#"<uses-feature xmlns:android="http://schemas.android.com/apk/res/android" android:name="android.software.companion_device_setup" android:required="false"/><application><activity/></application>"#;
+    aar(&root, "one", "example.one", "assets/caps.json", "{}", parts);
+    aar(&root, "two", "example.two", "proguard.txt", "-keep class a.B", "");
+    stage_android_native_views(&plan, &root, &out).unwrap();
+    assert_eq!(fs::read_to_string(out.join("library/assets/caps.json")).unwrap(), "{}");
+    let receipt = fs::read_to_string(out.join("ExactLibraryAssets.json")).unwrap();
+    assert!(receipt.contains("assets/caps.json"), "{receipt}");
+    let rules: Vec<_> = fs::read_dir(out.join("proguard")).unwrap().collect();
+    assert_eq!(rules.len(), 1);
+    let manifest = fs::read_to_string(out.join("AndroidManifest.xml")).unwrap();
+    assert!(!manifest.contains("companion_device_setup") && !manifest.contains("<activity/>"));
+
+    fs::remove_dir_all(&out).unwrap();
+    for (file, expected) in [
+        ("assets/app.plan", "unsupported Android library asset"),
+        ("assets/../caps.json", "unsupported Android library asset"),
+        ("assets/caps.json", "differs from an asset another library ships"),
+    ] {
+        aar(&root, "two", "example.two", file, "[]", "");
+        let err = stage_android_native_views(&plan, &root, &out).unwrap_err();
+        assert!(err.contains(expected), "{file}: {err}");
+        assert!(!out.exists());
+    }
 }

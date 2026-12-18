@@ -314,6 +314,9 @@ fi
 if [ -f "$nv_stage/src/ExactResources.json" ]; then
     cp "$nv_stage/src/ExactResources.json" "$stage/assets/"
 fi
+if [ -f "$nv_stage/src/ExactLibraryAssets.json" ]; then
+    cp "$nv_stage/src/ExactLibraryAssets.json" "$stage/assets/"
+fi
 has_local_calls=0
 if [ -f "$nv_stage/src/calls.kt" ]; then
     has_local_calls=1
@@ -1122,6 +1125,10 @@ else
         if [ "$has_hrefs" = "1" ]; then
             set -- "$@" --pg-conf "$root/android/hybrid/app/proguard-hrefs.pro"
         fi
+        for rules in "$nv_stage"/src/proguard/*.pro; do
+            [ -f "$rules" ] || continue
+            set -- "$@" --pg-conf "$rules"
+        done
         if [ -n "$play_input" ]; then
             set -- "$@" --pg-map-output "$stage/unstripped/mapping.txt"
         fi
@@ -1247,6 +1254,10 @@ fi
     cd "$stage"
     cp dex/classes*.dex .
     zip -q -0 -u unsigned.apk classes*.dex
+    # Library assets stay uncompressed so the verifier can hash them against ExactLibraryAssets.json.
+    if [ -d "$nv_stage/src/library/assets" ]; then
+        (cd "$nv_stage/src/library" && zip -q -0 -u -r "$stage/unsigned.apk" assets)
+    fi
     zip -q -0 -u unsigned.apk lib/arm64-v8a/libexact_android.so
     if [ -f lib/arm64-v8a/libexact_surface.so ]; then
         zip -q -0 -u unsigned.apk lib/arm64-v8a/libexact_surface.so

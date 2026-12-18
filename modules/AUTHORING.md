@@ -136,9 +136,19 @@ The simulator and macOS builders sign the embedded code before the app.
 An iOS device build still needs provisioning and distribution signing.
 
 The Android builder compiles library resources with `aapt2`. Check
-resource names for conflicts across packages. A library that adds
-manifest components, native shared objects, embedded assets, consumer
-shrinker files or a higher minimum SDK is outside this build path.
+resource names for conflicts across packages. A library's `assets/` files
+join the APK uncompressed, listed with their SHA-256 in
+`ExactLibraryAssets.json`. Two libraries may ship the same asset path only
+with the same bytes, and a library asset cannot replace one the host
+writes. A library's `proguard.txt` joins the R8 rules, so an `android/SDK/`
+library can keep what its dependencies reach through reflection by
+declaring `consumerProguardFiles`. The builder leaves a library's
+`<application>` components, optional `uses-feature` entries, `<permission>`
+declarations and placeholder permissions out of the app manifest and
+prints each one. Its literal permissions still need approval in
+`android.permissions`. A library that needs one of the components it
+loses, ships native shared objects or needs a higher minimum SDK is
+outside this build path.
 
 To use a Gradle library, keep the Kotlin adapter alongside a standalone
 `android/SDK/` project. Supply a Java library or an Android library with

@@ -20,6 +20,7 @@ use crate::world_table::{
     parse_worlds_value, resolve_world, world_stem, Baker, WorldPackage, WorldSpec,
 };
 use crate::{Result, TARGET_SDK};
+use sha2::Digest;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -709,6 +710,8 @@ pub(crate) fn verify_hybrid_with(
     let mut modules: Option<&[u8]> = None;
     let mut resources = crate::native_views::resources::Receipt::default();
     let mut resource_inventory = None;
+    let mut library_receipt = None;
+    let mut library_assets = std::collections::BTreeMap::new();
     let mut vectors_bytes: Option<&[u8]> = None;
     let mut ibc_bytes: Option<&[u8]> = None;
     let mut launch_exls_bytes: Option<&[u8]> = None;
@@ -748,6 +751,13 @@ pub(crate) fn verify_hybrid_with(
                     return Err("resources.arsc must be stored uncompressed".into());
                 }
                 resources.record(&item)?;
+                sizes.resources += len;
+            }
+            "assets/ExactLibraryAssets.json" => {
+                if item.method != 0 {
+                    return Err("ExactLibraryAssets.json must be uncompressed".into());
+                }
+                library_receipt = Some(item.data);
                 sizes.resources += len;
             }
             "assets/ExactResources.json" => {
@@ -972,6 +982,14 @@ pub(crate) fn verify_hybrid_with(
                 sizes.resources += len;
                 continue;
             }
+            name if item.method == 0
+                && crate::native_views::libraries::is_library_asset(name) =>
+            {
+                let digest = sha2::Sha256::digest(item.data);
+                library_assets.insert(name.to_owned(), format!("{digest:x}"));
+                sizes.resources += len;
+                continue;
+            }
             name => {
                 return Err(format!(
                     "unexpected hybrid APK entry {name}; remove v1 META-INF or unallowlisted assets"
@@ -998,6 +1016,7 @@ pub(crate) fn verify_hybrid_with(
     }
 
     resources.verify(resource_inventory, modules)?;
+    crate::native_views::libraries::verify_assets(library_receipt, &library_assets)?;
 
     // Validate canonical contiguous DEX numbering (classes.dex, classes2.dex, ...) and every DEX
     // entry up front, collecting all defined classes (P13 fail-closed).
