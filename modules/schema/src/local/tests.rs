@@ -641,3 +641,34 @@ fn apple_photo_reader_needs_a_declared_purpose_and_tracks_changes() {
         .unwrap_err()
         .contains("NSPhotoLibraryUsageDescription"));
 }
+
+#[test]
+fn apple_bluetooth_module_writes_its_declared_purpose() {
+    let app = App::new();
+    app.file(
+        "modules/strap/module.contract",
+        "module:\n  requires device.bluetooth\n  async read() -> string\n",
+    );
+    app.file("modules/strap/ios/Strap.swift", "");
+    let access = |purpose: &str| {
+        let doc = serde_json::json!({
+            "packages":["local/strap"],"grants":["device.bluetooth"],
+            "apple":{"permissions":{"NSBluetoothAlwaysUsageDescription":purpose}}
+        });
+        app.file("app.json", &doc.to_string());
+        let schema = load(&app.0, "local/strap", Target::Ios).unwrap();
+        apple_access(&app.0, "local/strap", Target::Ios, &schema.slices[0].grants)
+    };
+    let granted = access("Reads sleep from your wristband.").unwrap();
+    assert_eq!(
+        granted.purposes["NSBluetoothAlwaysUsageDescription"],
+        "Reads sleep from your wristband."
+    );
+    let Err(blank) = access(" ") else {
+        panic!("a blank purpose is refused");
+    };
+    assert!(
+        blank.contains("NSBluetoothAlwaysUsageDescription"),
+        "{blank}"
+    );
+}

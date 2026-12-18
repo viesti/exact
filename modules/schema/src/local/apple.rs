@@ -49,6 +49,8 @@ pub fn apple_access(
             "media.camera" => "NSCameraUsageDescription",
             "photos.library" => "NSPhotoLibraryUsageDescription",
             "media.microphone" => "NSMicrophoneUsageDescription",
+            // iOS ends an app whose code touches CoreBluetooth without this key.
+            "device.bluetooth" => "NSBluetoothAlwaysUsageDescription",
             _ => continue,
         };
         let purpose = manifest["apple"]["permissions"][key]
